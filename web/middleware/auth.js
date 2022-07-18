@@ -20,8 +20,6 @@ export default function applyAuthMiddleware(
         req.query
       );
 
-      const host = req.query.host;
-
       const responses = await Shopify.Webhooks.Registry.registerAll({
         shop: session.shop,
         accessToken: session.accessToken,
@@ -39,7 +37,6 @@ export default function applyAuthMiddleware(
       });
 
       // If billing is required, check if the store needs to be charged right away to minimize the number of redirects.
-      let redirectUrl = `/?shop=${session.shop}&host=${host}`;
       if (billing.required) {
         const [hasPayment, confirmationUrl] = await ensureBilling(
           session,
@@ -47,11 +44,14 @@ export default function applyAuthMiddleware(
         );
 
         if (!hasPayment) {
-          redirectUrl = confirmationUrl;
+          return res.redirect(confirmationUrl);
         }
       }
 
-      // Redirect to app with shop parameter upon auth
+      const redirectUrl = Shopify.Context.IS_EMBEDDED_APP
+        ? Shopify.Utils.getEmbeddedAppUrl(req)
+        : `/?shop=${session.shop}&host=${req.query.host}`;
+
       res.redirect(redirectUrl);
     } catch (e) {
       console.warn(e);
